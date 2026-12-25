@@ -266,11 +266,11 @@
       <!-- Redeem Key Box -->
       <section class="key-panel">
         <div class="key-panel-top">
-          <h2>تفعيل مفتاح work.ink</h2>
-          <span id="keyHint">انسخ المفتاح بعد إتمام work.ink والصقه هنا لإضافة التوكن</span>
+          <h2>تفعيل مفتاح المكافأة</h2>
+          <span id="keyHint">كل مفتاح غير مستخدم يمنحك 100 توكن</span>
         </div>
         <div class="key-row">
-          <input id="keyInput" type="text" placeholder="Paste your unused work.ink key here..." />
+          <input id="keyInput" type="text" placeholder="CS-XXXX-XXXX-XXXX" />
           <button id="redeemBtn" class="btn" onclick="redeemKey()">تفعيل المفتاح</button>
         </div>
         <div id="keyNotice" class="notice"></div>
@@ -295,14 +295,15 @@
   <div id="toast" class="toast"></div>
 
   <script>
-    // ====== روابط ومفاتيح Supabase (متجر سايبر شيلد) ======
+    // ====== إعداد Supabase (متجر سايبر شيلد) ======
     const SUPABASE_CONFIG = {
       projectUrl: 'https://vhcxoxmvhkolxbjsbjtz.supabase.co',
-      restUrl: 'https://vhcxoxmvhkolxbjsbjtz.supabase.co/rest/v1',
-      rpcUrl: 'https://vhcxoxmvhkolxbjsbjtz.supabase.co/rest/v1/rpc',
-      functionsUrl: 'https://vhcxoxmvhkolxbjsbjtz.supabase.co/functions/v1',
-      verifyWorkinkUrl: 'https://vhcxoxmvhkolxbjsbjtz.supabase.co/functions/v1/verify-workink',
       publishableKey: 'sb_publishable_ZwMayNmmh4QbBG1irwcFOg_k2dCLYFZ'
+    };
+
+    const DEFAULT_SETTINGS = {
+      reward_per_key: 100,
+      workink_url: 'https://work.ink/36bl/cyber-shield-store'
     };
 
     const sb = window.supabase.createClient(
@@ -314,7 +315,7 @@
 
     let authMode = 'login';
     let user = null;
-    let settings = { reward_per_key: 100, workink_url: 'https://work.ink/' };
+    let settings = { ...DEFAULT_SETTINGS };
     let busyPurchase = false;
 
     const hasArabic = (v) => /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(v);
@@ -396,9 +397,19 @@
       }
     }
 
+    function applySettingsUI() {
+      const reward = Number(settings.reward_per_key) > 0 ? Number(settings.reward_per_key) : DEFAULT_SETTINGS.reward_per_key;
+      settings.reward_per_key = reward;
+      settings.workink_url = (settings.workink_url || '').trim() || DEFAULT_SETTINGS.workink_url;
+
+      document.getElementById('workinkBtn').textContent = `احصل على ${reward} توكن`;
+      document.getElementById('keyHint').textContent = `كل مفتاح غير مستخدم يمنحك ${reward} توكن`;
+    }
+
     async function bootApp() {
       document.getElementById('authView').classList.add('hidden');
       document.getElementById('appView').classList.remove('hidden');
+      applySettingsUI();
       await syncHeader();
       await loadStore();
     }
@@ -412,45 +423,58 @@
 
       const { data: s } = await sb.from('settings').select('*').eq('id', 1).maybeSingle();
       if (s) {
-        settings = s;
-        document.getElementById('workinkBtn').textContent = `احصل على ${s.reward_per_key} توكن`;
-        document.getElementById('keyHint').textContent = `كل مفتاح غير مستخدم من work.ink يمنحك ${s.reward_per_key} توكن`;
+        settings = {
+          reward_per_key: Number(s.reward_per_key) > 0 ? Number(s.reward_per_key) : DEFAULT_SETTINGS.reward_per_key,
+          workink_url: (s.workink_url || '').trim() || DEFAULT_SETTINGS.workink_url
+        };
+      } else {
+        settings = { ...DEFAULT_SETTINGS };
       }
+      applySettingsUI();
     }
 
     function openWorkInk() {
-      if (!settings.workink_url) return showToast('رابط work.ink غير مضبوط بعد.');
-      window.open(settings.workink_url, '_blank', 'noopener,noreferrer');
+      const url = (settings.workink_url || '').trim() || DEFAULT_SETTINGS.workink_url;
+      window.open(url, '_blank', 'noopener,noreferrer');
     }
 
     async function redeemKey() {
-      const key = document.getElementById('keyInput').value.trim();
-      if (!key) return setNotice('keyNotice', 'أدخل مفتاح work.ink أولاً.', 'err');
+      const key = document.getElementById('keyInput').value.trim().toUpperCase();
+      if (!key) return setNotice('keyNotice', 'أدخل المفتاح أولاً.', 'err');
 
       const btn = document.getElementById('redeemBtn');
       btn.disabled = true;
       try {
-        const res = await fetch(SUPABASE_CONFIG.verifyWorkinkUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'apikey': SUPABASE_CONFIG.publishableKey,
-            'Authorization': `Bearer ${SUPABASE_CONFIG.publishableKey}`
-          },
-          body: JSON.stringify({ token: key, user_id: user.id })
-        });
+        const { data: row, error: fetchErr } = await sb
+          .from('valid_keys')
+          .select('*')
+          .eq('key_value', key)
+          .maybeSingle();
 
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data?.ok) {
-          return setNotice('keyNotice', data?.msg || 'المفتاح غير صالح أو مستخدم مسبقاً.', 'err');
+        if (fetchErr || !row) {
+          return setNotice('keyNotice', 'هذا المفتاح غير صحيح.', 'err');
+        }
+        if (row.is_used) {
+          return setNotice('keyNotice', 'هذا المفتاح مستخدم مسبقاً.', 'err');
         }
 
+        const reward = Number(settings.reward_per_key) > 0 ? Number(settings.reward_per_key) : DEFAULT_SETTINGS.reward_per_key;
+
+        const { error: u1 } = await sb
+          .from('valid_keys')
+          .update({ is_used: true, used_by: user.id, used_at: new Date().toISOString() })
+          .eq('key_value', key)
+          .eq('is_used', false);
+
+        if (u1) return setNotice('keyNotice', 'تعذر تفعيل المفتاح.', 'err');
+
+        const nextTokens = Number(user.tokens || 0) + reward;
+        await sb.from('users').update({ tokens: nextTokens }).eq('id', user.id);
+
         document.getElementById('keyInput').value = '';
-        setNotice('keyNotice', `تم التحقق بنجاح! أُضيف ${data.reward} توكن إلى رصيدك.`, 'ok');
-        showToast(`+${data.reward} توكن`);
+        setNotice('keyNotice', `تم التفعيل بنجاح! أُضيف ${reward} توكن إلى رصيدك.`, 'ok');
+        showToast(`+${reward} توكن`);
         await syncHeader();
-      } catch {
-        setNotice('keyNotice', 'تعذر الاتصال بخادم التحقق الآن.', 'err');
       } finally {
         btn.disabled = false;
       }
