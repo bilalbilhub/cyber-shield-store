@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>استلام المفتاح — متجر سايبر شيلد</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     * { box-sizing: border-box; font-family: "Tajawal", system-ui, sans-serif; }
     body {
@@ -13,19 +12,17 @@
     }
     .card {
       width: 100%; max-width: 460px; background: #0f172a;
-      border: 1px solid rgba(148,163,184,0.2); border-radius: 22px; padding: 28px;
-      text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+      border: 1px solid rgba(148,163,184,0.2); border-radius: 22px; padding: 28px; text-align: center;
     }
     .key-box {
-      margin: 18px 0; padding: 14px; border-radius: 14px;
-      background: #080d18; border: 1px dashed #22d3ee;
-      font-family: monospace; font-size: 18px; letter-spacing: 1px; color: #22d3ee;
+      margin: 18px 0; padding: 14px; border-radius: 14px; background: #080d18;
+      border: 1px dashed #22d3ee; font-family: monospace; font-size: 18px; color: #22d3ee;
       direction: ltr; word-break: break-all;
     }
+    .err { border-color: #ef4444; color: #fca5a5; }
     button, a.btn {
       display: inline-block; width: 100%; padding: 12px; border-radius: 12px; border: 0;
-      font-weight: 700; font-size: 15px; cursor: pointer; text-decoration: none;
-      margin-top: 8px;
+      font-weight: 700; font-size: 15px; cursor: pointer; text-decoration: none; margin-top: 8px;
     }
     .copy { background: linear-gradient(135deg, #7c3aed, #4f46e5); color: #fff; }
     .back { background: #1e293b; color: #f8fafc; }
@@ -34,47 +31,57 @@
 </head>
 <body>
   <div class="card">
-    <h2 style="margin-top:0">مفتاحك جاهز 🎉</h2>
-    <p style="color:#94a3b8; font-size:14px">انسخ المفتاح التالي وارجع إلى متجر سايبر شيلد لتفعيله والحصول على التوكن.</p>
-    <div id="keyText" class="key-box">جاري توليد المفتاح...</div>
-    <button class="copy" onclick="copyKey()">نسخ المفتاح</button>
+    <h2 style="margin-top:0">استلام مفتاح المكافأة</h2>
+    <p id="desc" style="color:#94a3b8; font-size:14px">جاري التحقق من إتمام work.ink...</p>
+    <div id="keyText" class="key-box">...</div>
+    <button id="copyBtn" class="copy" onclick="copyKey()" disabled>نسخ المفتاح</button>
     <a class="btn back" href="index.html">العودة إلى المتجر</a>
     <div id="statusMsg" class="msg"></div>
   </div>
 
   <script>
-    const SUPABASE_URL = 'https://vhcxoxmvhkolxbjsbjtz.supabase.co';
-    const SUPABASE_KEY = 'sb_publishable_ZwMayNmmh4QbBG1irwcFOg_k2dCLYFZ';
-    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const FN_URL = 'https://vhcxoxmvhkolxbjsbjtz.supabase.co/functions/v1/issue-and-verify-key';
+    const PUB_KEY = 'sb_publishable_ZwMayNmmh4QbBG1irwcFOg_k2dCLYFZ';
+    let currentKey = '';
 
-    let generatedKey = '';
-
-    function makeRandomKey() {
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      let part = '';
-      for (let i = 0; i < 12; i++) {
-        part += chars[Math.floor(Math.random() * chars.length)];
-        if (i === 3 || i === 7) part += '-';
-      }
-      return 'CS-' + part;
+    function fail(msg) {
+      const box = document.getElementById('keyText');
+      box.classList.add('err');
+      box.textContent = 'مرفوض';
+      document.getElementById('desc').textContent = msg;
+      document.getElementById('copyBtn').disabled = true;
     }
 
     async function init() {
-      const key = makeRandomKey();
-      const { error } = await sb.from('valid_keys').insert({ key_value: key, is_used: false });
-      if (error) {
-        document.getElementById('keyText').textContent = 'حدث خطأ، أعد تحديث الصفحة';
-        document.getElementById('statusMsg').textContent = error.message;
-        return;
-      }
-      generatedKey = key;
-      document.getElementById('keyText').textContent = key;
+      const params = new URLSearchParams(location.search);
+      const proof = params.get('proof') || params.get('token') || '';
+      if (!proof) return fail('يجب إتمام خطوات work.ink أولاً للوصول إلى المفتاح.');
+
+      const res = await fetch(FN_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: PUB_KEY,
+          Authorization: `Bearer ${PUB_KEY}`,
+        },
+        body: JSON.stringify({ action: 'issue', proof }),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) return fail(data?.msg || 'تعذر التحقق من work.ink.');
+
+      currentKey = data.key;
+      document.getElementById('keyText').textContent = currentKey;
+      document.getElementById('desc').textContent = data.is_used
+        ? 'هذا المفتاح تم استخدامه مسبقاً.'
+        : 'هذا هو مفتاحك الثابت (يبقى نفسه حتى لو عملت Refresh أو غيّرت المتصفح).';
+      document.getElementById('copyBtn').disabled = false;
     }
 
     function copyKey() {
-      if (!generatedKey) return;
-      navigator.clipboard.writeText(generatedKey);
-      document.getElementById('statusMsg').textContent = 'تم نسخ المفتاح!';
+      if (!currentKey) return;
+      navigator.clipboard.writeText(currentKey);
+      document.getElementById('statusMsg').textContent = 'تم نسخ المفتاح.';
     }
 
     init();
