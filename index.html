@@ -93,6 +93,7 @@
     .btn-cyan { background: linear-gradient(135deg, #06b6d4, #2563eb); color: #fff; }
     .btn-ghost { background: rgba(15, 23, 42, 0.75); border-color: var(--border); color: #e2e8f0; }
     .btn-ghost.active { border-color: var(--cyan); color: var(--cyan); background: rgba(34, 211, 238, 0.08); }
+    .btn-danger { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
     .w-full { width: 100%; }
 
     .notice { margin-top: 12px; font-size: 13px; min-height: 20px; }
@@ -174,16 +175,68 @@
       background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 22px;
       box-shadow: var(--shadow);
     }
-    .acc-card {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
-      padding: 15px 16px; border-radius: 14px; background: var(--card-2);
-      border: 1px solid var(--border); margin-bottom: 12px;
+    .vault-banner {
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-right: 4px solid var(--warn);
+      color: #fde68a;
+      border-radius: 14px;
+      padding: 13px 15px;
+      font-size: 13px;
+      line-height: 1.65;
+      margin-bottom: 16px;
     }
-    .acc-cred {
+    .acc-card {
+      padding: 18px; border-radius: 16px; background: var(--card-2);
+      border: 1px solid var(--border); margin-bottom: 14px;
+    }
+    .acc-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      margin-bottom: 14px;
+    }
+    .acc-badges { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .tag-ok {
+      font-size: 11.5px; font-weight: 800; padding: 4px 10px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    .tag-local {
+      font-size: 11.5px; font-weight: 800; padding: 4px 10px; border-radius: 999px;
+      background: rgba(245, 158, 11, 0.14); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3);
+    }
+    .cred-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+    }
+    .cred-box {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .cred-label {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--cyan);
+    }
+    .cred-value {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      direction: ltr; text-align: left; font-size: 14px; color: #a5b4fc;
-      background: rgba(99, 102, 241, 0.1); padding: 6px 10px; border-radius: 8px;
-      margin-top: 6px; display: inline-block;
+      direction: ltr;
+      text-align: left;
+      font-size: 14px;
+      color: #e2e8f0;
+      background: rgba(8, 13, 24, 0.9);
+      border: 1px dashed rgba(148, 163, 184, 0.28);
+      padding: 10px 12px;
+      border-radius: 10px;
+      word-break: break-all;
+      user-select: all;
+    }
+    .acc-actions {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px;
     }
     .empty-state {
       text-align: center; padding: 40px 16px; color: var(--muted);
@@ -283,9 +336,15 @@
 
       <!-- My Accounts Tab -->
       <section id="accountsSection" class="panel hidden">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px;">
           <h2 style="margin:0; font-size:19px;">حساباتي المشتراة</h2>
-          <button class="btn btn-ghost" onclick="loadMyAccounts()">تحديث</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-cyan" onclick="exportAllVault()">تصدير نسخة احتياطية (JSON)</button>
+            <button class="btn btn-ghost" onclick="loadMyAccounts()">تحديث</button>
+          </div>
+        </div>
+        <div class="vault-banner">
+          <strong>تنبيه أمان وحفظ:</strong> قد يتم حذف الحسابات من تخزين السيرفر بعد التسليم. يتم حفظ حساباتك تلقائياً في الخلفية داخل متصفحك في قسم «حساباتي»، ويُفضّل أيضاً حفظ نسخة احتياطية (JSON) في مكان آمن على جهازك.
         </div>
         <div id="myAccountsList"></div>
       </section>
@@ -414,6 +473,7 @@
       applySettingsUI();
       await syncHeader();
       await loadStore();
+      backgroundSyncAccounts();
     }
 
     async function syncHeader() {
@@ -517,6 +577,85 @@
       }).join('');
     }
 
+    // ====== حفظ الحسابات محلياً في المتصفح (خزنة حساباتي) ======
+    function vaultKey() {
+      return `cybershield_saved_accounts_${user.id}`;
+    }
+
+    function readVault() {
+      try {
+        const raw = localStorage.getItem(vaultKey());
+        const parsed = JSON.parse(raw || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function writeVault(items) {
+      localStorage.setItem(vaultKey(), JSON.stringify(items));
+    }
+
+    function splitCredentials(raw) {
+      const text = String(raw ?? '').trim();
+      if (!text) return { identity: 'غير متوفر', password: 'غير متوفر' };
+
+      if (text.includes('\n')) {
+        const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+        return { identity: lines[0] || 'غير متوفر', password: lines.slice(1).join(' ') || 'غير متوفر' };
+      }
+
+      for (const sep of [' : ', ':', ' | ', '|', ' / ']) {
+        const idx = text.indexOf(sep);
+        if (idx > 0) {
+          return {
+            identity: text.slice(0, idx).trim() || 'غير متوفر',
+            password: text.slice(idx + sep.length).trim() || 'غير متوفر'
+          };
+        }
+      }
+
+      return { identity: text, password: 'غير متوفر' };
+    }
+
+    function mergeIntoVault(serverRows) {
+      const vault = readVault();
+      const map = new Map(vault.map(item => [String(item.id), item]));
+
+      for (const row of (serverRows || [])) {
+        const id = String(row.id);
+        const prev = map.get(id);
+        map.set(id, {
+          id,
+          product_name: row.products?.name || prev?.product_name || 'حساب',
+          credentials: row.credentials ?? prev?.credentials ?? '',
+          sold_at: row.sold_at || prev?.sold_at || new Date().toISOString(),
+          on_server: true
+        });
+      }
+
+      const merged = [...map.values()].sort((a, b) => new Date(b.sold_at) - new Date(a.sold_at));
+      writeVault(merged);
+      return merged;
+    }
+
+    async function backgroundSyncAccounts() {
+      if (!user?.id) return;
+      try {
+        const { data, error } = await sb
+          .from('stock_accounts')
+          .select('id, credentials, sold_at, products(name)')
+          .eq('buyer_id', user.id)
+          .order('sold_at', { ascending: false });
+
+        if (!error && Array.isArray(data)) {
+          mergeIntoVault(data);
+        }
+      } catch {
+        // تجاهل بصمت في الخلفية
+      }
+    }
+
     async function buyProduct(productId) {
       if (busyPurchase) return;
       busyPurchase = true;
@@ -535,7 +674,24 @@
           return;
         }
 
-        showToast('تم الشراء بنجاح! الحساب أصبح في تبويب حساباتي.');
+        // حفظ فوري في الخلفية بعد الشراء
+        await backgroundSyncAccounts();
+        if (data.account) {
+          const vault = readVault();
+          const id = String(data.account.id || Date.now());
+          if (!vault.some(v => String(v.id) === id)) {
+            vault.unshift({
+              id,
+              product_name: data.account.product_name || 'حساب',
+              credentials: data.account.credentials || '',
+              sold_at: new Date().toISOString(),
+              on_server: true
+            });
+            writeVault(vault);
+          }
+        }
+
+        showToast('تم الشراء وحُفظ الحساب تلقائياً في حساباتي.');
         await syncHeader();
         await loadStore();
       } finally {
@@ -543,41 +699,125 @@
       }
     }
 
-    async function loadMyAccounts() {
+    function renderAccountsVault(items) {
       const wrap = document.getElementById('myAccountsList');
-      const { data, error } = await sb
-        .from('stock_accounts')
-        .select('id, credentials, sold_at, products(name)')
-        .eq('buyer_id', user.id)
-        .order('sold_at', { ascending: false });
-
-      if (error) {
-        wrap.innerHTML = `<div class="empty-state">تعذر جلب حساباتك: ${escapeHtml(error.message)}</div>`;
-        return;
-      }
-      if (!data || data.length === 0) {
+      if (!items || items.length === 0) {
         wrap.innerHTML = `<div class="empty-state">لم تقم بشراء أي حسابات بعد.</div>`;
         return;
       }
 
-      wrap.innerHTML = data.map(row => {
+      wrap.innerHTML = items.map(row => {
         const dateStr = row.sold_at ? new Date(row.sold_at).toLocaleString('ar-SA') : '';
+        const { identity, password } = splitCredentials(row.credentials);
+        const statusBadge = row.on_server
+          ? `<span class="tag-ok">محفوظ محلياً + متوفر بالسيرفر</span>`
+          : `<span class="tag-local">محفوظ محلياً فقط (مؤمّن ضد الحذف)</span>`;
+
         return `
           <div class="acc-card">
-            <div>
-              <div style="font-weight:800; font-size:16px">${escapeHtml(row.products?.name || 'حساب')}</div>
-              <div style="font-size:12px; color:var(--muted)">${dateStr}</div>
-              <div class="acc-cred">${escapeHtml(row.credentials)}</div>
+            <div class="acc-head">
+              <div>
+                <div style="font-weight:800; font-size:16px">${escapeHtml(row.product_name || 'حساب')}</div>
+                <div style="font-size:12px; color:var(--muted)">${dateStr}</div>
+              </div>
+              <div class="acc-badges">${statusBadge}</div>
             </div>
-            <button class="btn btn-ghost" onclick="copyText('${escapeJs(row.credentials)}')">نسخ الحساب</button>
+
+            <div class="cred-grid">
+              <div class="cred-box">
+                <div class="cred-label">الاسم / الإيميل</div>
+                <div class="cred-value">${escapeHtml(identity)}</div>
+                <button class="btn btn-ghost w-full" onclick="copyText('${escapeJs(identity)}', 'تم نسخ الإيميل / الاسم.')">نسخ الإيميل / الاسم</button>
+              </div>
+
+              <div class="cred-box">
+                <div class="cred-label">الباسورد</div>
+                <div class="cred-value">${escapeHtml(password)}</div>
+                <button class="btn btn-ghost w-full" onclick="copyText('${escapeJs(password)}', 'تم نسخ الباسورد.')">نسخ الباسورد</button>
+              </div>
+            </div>
+
+            <div class="acc-actions">
+              <button class="btn btn-cyan" onclick="downloadAccountBackup('${escapeJs(row.id)}')">حفظ نسخة آمنة (JSON)</button>
+              <button class="btn btn-danger" onclick="removeFromVault('${escapeJs(row.id)}')">حذف من الجهاز</button>
+            </div>
           </div>
         `;
       }).join('');
     }
 
-    function copyText(text) {
+    async function loadMyAccounts() {
+      const localItems = readVault();
+      if (localItems.length > 0) {
+        renderAccountsVault(localItems);
+      }
+
+      try {
+        const { data, error } = await sb
+          .from('stock_accounts')
+          .select('id, credentials, sold_at, products(name)')
+          .eq('buyer_id', user.id)
+          .order('sold_at', { ascending: false });
+
+        if (error) {
+          if (localItems.length === 0) {
+            document.getElementById('myAccountsList').innerHTML =
+              `<div class="empty-state">تعذر جلب حساباتك: ${escapeHtml(error.message)}</div>`;
+          }
+          return;
+        }
+
+        const serverIds = new Set((data || []).map(r => String(r.id)));
+        const merged = mergeIntoVault(data || []).map(item => ({
+          ...item,
+          on_server: serverIds.has(String(item.id))
+        }));
+        writeVault(merged);
+        renderAccountsVault(merged);
+      } catch {
+        if (localItems.length === 0) {
+          document.getElementById('myAccountsList').innerHTML =
+            `<div class="empty-state">تعذر جلب حساباتك الآن.</div>`;
+        }
+      }
+    }
+
+    function downloadAccountBackup(id) {
+      const item = readVault().find(x => String(x.id) === String(id));
+      if (!item) return;
+      const blob = new Blob([JSON.stringify(item, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cybershield-account-${id}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('تم تحميل النسخة الآمنة.');
+    }
+
+    function exportAllVault() {
+      const items = readVault();
+      if (!items.length) return showToast('لا توجد حسابات محفوظة للتصدير.');
+      const blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cybershield-vault-${user.username}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('تم تصدير جميع حساباتك بنجاح.');
+    }
+
+    function removeFromVault(id) {
+      const next = readVault().filter(x => String(x.id) !== String(id));
+      writeVault(next);
+      renderAccountsVault(next);
+      showToast('تم حذف الحساب من الجهاز.');
+    }
+
+    function copyText(text, label = 'تم النسخ.') {
       navigator.clipboard.writeText(text);
-      showToast('تم نسخ بيانات الحساب.');
+      showToast(label);
     }
 
     function switchTab(tab) {
