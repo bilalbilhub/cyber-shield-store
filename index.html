@@ -298,6 +298,8 @@
     // ====== إعداد Supabase (متجر سايبر شيلد) ======
     const SUPABASE_CONFIG = {
       projectUrl: 'https://vhcxoxmvhkolxbjsbjtz.supabase.co',
+      functionsUrl: 'https://vhcxoxmvhkolxbjsbjtz.supabase.co/functions/v1',
+      issueVerifyFnUrl: 'https://vhcxoxmvhkolxbjsbjtz.supabase.co/functions/v1/issue-and-verify-key',
       publishableKey: 'sb_publishable_ZwMayNmmh4QbBG1irwcFOg_k2dCLYFZ'
     };
 
@@ -445,36 +447,27 @@
       const btn = document.getElementById('redeemBtn');
       btn.disabled = true;
       try {
-        const { data: row, error: fetchErr } = await sb
-          .from('valid_keys')
-          .select('*')
-          .eq('key_value', key)
-          .maybeSingle();
+        const res = await fetch(SUPABASE_CONFIG.issueVerifyFnUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': SUPABASE_CONFIG.publishableKey,
+            'Authorization': `Bearer ${SUPABASE_CONFIG.publishableKey}`
+          },
+          body: JSON.stringify({ action: 'redeem', key, user_id: user.id })
+        });
 
-        if (fetchErr || !row) {
-          return setNotice('keyNotice', 'هذا المفتاح غير صحيح.', 'err');
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) {
+          return setNotice('keyNotice', data?.msg || 'المفتاح غير صحيح أو مستخدم مسبقاً.', 'err');
         }
-        if (row.is_used) {
-          return setNotice('keyNotice', 'هذا المفتاح مستخدم مسبقاً.', 'err');
-        }
-
-        const reward = Number(settings.reward_per_key) > 0 ? Number(settings.reward_per_key) : DEFAULT_SETTINGS.reward_per_key;
-
-        const { error: u1 } = await sb
-          .from('valid_keys')
-          .update({ is_used: true, used_by: user.id, used_at: new Date().toISOString() })
-          .eq('key_value', key)
-          .eq('is_used', false);
-
-        if (u1) return setNotice('keyNotice', 'تعذر تفعيل المفتاح.', 'err');
-
-        const nextTokens = Number(user.tokens || 0) + reward;
-        await sb.from('users').update({ tokens: nextTokens }).eq('id', user.id);
 
         document.getElementById('keyInput').value = '';
-        setNotice('keyNotice', `تم التفعيل بنجاح! أُضيف ${reward} توكن إلى رصيدك.`, 'ok');
-        showToast(`+${reward} توكن`);
+        setNotice('keyNotice', `تم التفعيل بنجاح! أُضيف ${data.reward} توكن إلى رصيدك.`, 'ok');
+        showToast(`+${data.reward} توكن`);
         await syncHeader();
+      } catch {
+        setNotice('keyNotice', 'تعذر الاتصال بالسيرفر.', 'err');
       } finally {
         btn.disabled = false;
       }
