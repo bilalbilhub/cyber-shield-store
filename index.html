@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>متجر سايبر شيلد — نظام التوكن</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #060913;
+      --surface: rgba(15, 23, 42, 0.84);
+      --card: #0f172a;
+      --card-2: #080d18;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #7c3aed;
+      --primary-2: #4f46e5;
+      --cyan: #22d3ee;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --shadow: 0 22px 55px rgba(0, 0, 0, 0.48);
+    }
+
+    * { box-sizing: border-box; font-family: "Tajawal", system-ui, -apple-system, sans-serif; }
+    html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
+
+    body {
+      background:
+        radial-gradient(circle at 12% 10%, rgba(124, 58, 237, 0.24), transparent 42%),
+        radial-gradient(circle at 88% 16%, rgba(34, 211, 238, 0.15), transparent 40%),
+        radial-gradient(circle at 50% 100%, rgba(79, 70, 229, 0.16), transparent 45%),
+        var(--bg);
+    }
+
+    .container { max-width: 1160px; margin: 0 auto; padding: 24px 18px 64px; }
+    .hidden { display: none !important; }
+
+    /* Auth */
+    .auth-shell { min-height: calc(100vh - 48px); display: grid; place-items: center; }
+    .auth-card {
+      width: 100%; max-width: 440px;
+      background: var(--surface); backdrop-filter: blur(18px);
+      border: 1px solid var(--border); border-radius: 24px;
+      padding: 28px; box-shadow: var(--shadow);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+    .brand-logo {
+      width: 48px; height: 48px; border-radius: 15px;
+      background: linear-gradient(135deg, var(--primary), var(--cyan));
+      display: grid; place-items: center; font-weight: 900; font-size: 18px; color: #050811;
+      flex-shrink: 0;
+    }
+    .brand h1 { margin: 0; font-size: 20px; letter-spacing: -0.3px; }
+    .brand p { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
+
+    .seg {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      background: var(--card-2); padding: 5px; border-radius: 14px;
+      border: 1px solid var(--border); margin-bottom: 20px;
+    }
+    .seg button {
+      background: transparent; color: var(--muted); border: 0; padding: 10px;
+      border-radius: 10px; font-weight: 700; cursor: pointer; transition: .2s;
+    }
+    .seg button.active {
+      background: linear-gradient(135deg, var(--primary), var(--primary-2));
+      color: #fff; box-shadow: 0 6px 18px rgba(124, 58, 237, 0.35);
+    }
+
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 13px; color: #cbd5e1; margin-bottom: 6px; }
+    input {
+      width: 100%; padding: 12px 14px; border-radius: 12px;
+      border: 1px solid var(--border); background: var(--card-2); color: var(--text);
+      font-size: 14px; transition: border-color .2s, box-shadow .2s;
+    }
+    input:focus {
+      outline: none; border-color: var(--cyan);
+      box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.14);
+    }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 11px 16px; border-radius: 12px; border: 1px solid transparent;
+      font-weight: 700; font-size: 14px; cursor: pointer; transition: .2s; color: #fff;
+      background: linear-gradient(135deg, var(--primary), var(--primary-2));
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.08); }
+    .btn:disabled { background: #1e293b; color: #64748b; cursor: not-allowed; transform: none; }
+    .btn-cyan { background: linear-gradient(135deg, #06b6d4, #2563eb); color: #fff; }
+    .btn-ghost { background: rgba(15, 23, 42, 0.75); border-color: var(--border); color: #e2e8f0; }
+    .btn-ghost.active { border-color: var(--cyan); color: var(--cyan); background: rgba(34, 211, 238, 0.08); }
+    .w-full { width: 100%; }
+
+    .notice { margin-top: 12px; font-size: 13px; min-height: 20px; }
+    .notice.err { color: #fca5a5; }
+    .notice.ok { color: #6ee7b7; }
+
+    /* Topbar */
+    .topbar {
+      position: sticky; top: 14px; z-index: 20;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 14px 18px; border-radius: 20px;
+      background: var(--surface); backdrop-filter: blur(18px);
+      border: 1px solid var(--border); box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
+    .user-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .token-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 14px; border-radius: 999px;
+      background: rgba(34, 211, 238, 0.12);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      color: var(--cyan); font-weight: 800; font-size: 14px;
+    }
+    .nav-group { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* Key Box */
+    .key-panel {
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.94), rgba(8, 13, 24, 0.94));
+      border: 1px solid var(--border); border-radius: 20px; padding: 18px;
+      margin-bottom: 24px; box-shadow: var(--shadow);
+    }
+    .key-panel-top {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 12px;
+    }
+    .key-panel-top h2 { margin: 0; font-size: 16px; }
+    .key-panel-top span { font-size: 13px; color: var(--muted); }
+    .key-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .key-row input { flex: 1; min-width: 240px; direction: ltr; text-align: left; }
+
+    /* Grid & Cards */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 18px;
+    }
+    .prod-card {
+      position: relative; overflow: hidden;
+      background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+      padding: 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 16px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3);
+      transition: transform .2s, border-color .2s;
+    }
+    .prod-card:hover { transform: translateY(-3px); border-color: rgba(124, 58, 237, 0.5); }
+    .prod-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .prod-title { margin: 0; font-size: 19px; font-weight: 800; }
+    .stock-pill {
+      padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap;
+      background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    .stock-pill.low { background: rgba(245, 158, 11, 0.14); color: #fbbf24; border-color: rgba(245, 158, 11, 0.3); }
+    .stock-pill.empty { background: rgba(239, 68, 68, 0.14); color: #f87171; border-color: rgba(239, 68, 68, 0.3); }
+    .policy-box {
+      font-size: 12.5px; line-height: 1.65; color: #cbd5e1;
+      background: rgba(239, 68, 68, 0.06);
+      border: 1px solid rgba(239, 68, 68, 0.22);
+      border-right: 3px solid var(--danger);
+      border-radius: 12px; padding: 11px 13px;
+    }
+    .prod-footer {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding-top: 10px; border-top: 1px solid var(--border);
+    }
+    .price { font-size: 18px; font-weight: 900; color: #fff; }
+    .price small { font-size: 12px; color: var(--muted); font-weight: 600; }
+
+    /* Accounts Tab */
+    .panel {
+      background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 22px;
+      box-shadow: var(--shadow);
+    }
+    .acc-card {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 15px 16px; border-radius: 14px; background: var(--card-2);
+      border: 1px solid var(--border); margin-bottom: 12px;
+    }
+    .acc-cred {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      direction: ltr; text-align: left; font-size: 14px; color: #a5b4fc;
+      background: rgba(99, 102, 241, 0.1); padding: 6px 10px; border-radius: 8px;
+      margin-top: 6px; display: inline-block;
+    }
+    .empty-state {
+      text-align: center; padding: 40px 16px; color: var(--muted);
+      border: 1px dashed var(--border); border-radius: 16px;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 22px; left: 22px; z-index: 60;
+      padding: 13px 18px; border-radius: 14px; font-size: 14px; font-weight: 700;
+      background: #0f172a; border: 1px solid var(--cyan); color: #f8fafc;
+      box-shadow: var(--shadow); opacity: 0; transform: translateY(12px);
+      transition: .25s; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Auth View -->
+    <section id="authView" class="auth-shell">
+      <div class="auth-card">
+        <div class="brand">
+          <div class="brand-logo">CS</div>
+          <div>
+            <h1>متجر سايبر شيلد</h1>
+            <p>سجّل دخولك أو أنشئ حساباً جديداً للبدء</p>
+          </div>
+        </div>
+
+        <div class="seg">
+          <button id="btnTabLogin" class="active" onclick="setAuthMode('login')">تسجيل الدخول</button>
+          <button id="btnTabReg" onclick="setAuthMode('register')">إنشاء حساب</button>
+        </div>
+
+        <div class="field">
+          <label for="authUsername">اسم الحساب (يُسمح بالعربي — بدون تكرار)</label>
+          <input id="authUsername" type="text" placeholder="مثال: بلال أو أحمد" autocomplete="username" />
+        </div>
+
+        <div class="field">
+          <label for="authPassword">كلمة المرور (إنجليزي وأرقام فقط — ممنوع العربي)</label>
+          <input id="authPassword" type="password" placeholder="••••••••" autocomplete="current-password" />
+        </div>
+
+        <div id="confirmField" class="field hidden">
+          <label for="authPassword2">تأكيد كلمة المرور</label>
+          <input id="authPassword2" type="password" placeholder="••••••••" autocomplete="new-password" />
+        </div>
+
+        <button id="authSubmit" class="btn w-full" onclick="handleAuth()">دخول</button>
+        <div id="authNotice" class="notice"></div>
+      </div>
+    </section>
+
+    <!-- App View -->
+    <section id="appView" class="hidden">
+      <header class="topbar">
+        <div class="user-meta">
+          <div class="brand-logo" style="width:40px;height:40px;font-size:15px;border-radius:12px;">CS</div>
+          <div>
+            <div style="font-size:11px; color:var(--cyan); font-weight:800;">متجر سايبر شيلد</div>
+            <div id="displayUsername" style="font-weight:800; font-size:15px"></div>
+          </div>
+          <div class="token-pill">
+            <span>رصيدك:</span>
+            <span id="displayTokens">0</span>
+            <span>توكن</span>
+          </div>
+          <button id="workinkBtn" class="btn btn-cyan" onclick="openWorkInk()">احصل على 100 توكن</button>
+        </div>
+
+        <nav class="nav-group">
+          <button id="navStore" class="btn btn-ghost active" onclick="switchTab('store')">المتجر</button>
+          <button id="navAccounts" class="btn btn-ghost" onclick="switchTab('accounts')">حساباتي</button>
+          <button class="btn btn-ghost" onclick="logout()">خروج</button>
+        </nav>
+      </header>
+
+      <!-- Redeem Key Box -->
+      <section class="key-panel">
+        <div class="key-panel-top">
+          <h2>تفعيل مفتاح work.ink</h2>
+          <span id="keyHint">انسخ المفتاح بعد إتمام work.ink والصقه هنا لإضافة التوكن</span>
+        </div>
+        <div class="key-row">
+          <input id="keyInput" type="text" placeholder="Paste your unused work.ink key here..." />
+          <button id="redeemBtn" class="btn" onclick="redeemKey()">تفعيل المفتاح</button>
+        </div>
+        <div id="keyNotice" class="notice"></div>
+      </section>
+
+      <!-- Store Tab -->
+      <main id="storeSection">
+        <div id="productsGrid" class="grid"></div>
+      </main>
+
+      <!-- My Accounts Tab -->
+      <section id="accountsSection" class="panel hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+          <h2 style="margin:0; font-size:19px;">حساباتي المشتراة</h2>
+          <button class="btn btn-ghost" onclick="loadMyAccounts()">تحديث</button>
+        </div>
+        <div id="myAccountsList"></div>
+      </section>
+    </section>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    // ====== روابط ومفاتيح Supabase (متجر سايبر شيلد) ======
+    const SUPABASE_CONFIG = {
+      projectUrl: 'https://vhcxoxmvhkolxbjsbjtz.supabase.co',
+      restUrl: 'https://vhcxoxmvhkolxbjsbjtz.supabase.co/rest/v1',
+      rpcUrl: 'https://vhcxoxmvhkolxbjsbjtz.supabase.co/rest/v1/rpc',
+      functionsUrl: 'https://vhcxoxmvhkolxbjsbjtz.supabase.co/functions/v1',
+      verifyWorkinkUrl: 'https://vhcxoxmvhkolxbjsbjtz.supabase.co/functions/v1/verify-workink',
+      publishableKey: 'sb_publishable_ZwMayNmmh4QbBG1irwcFOg_k2dCLYFZ'
+    };
+
+    const sb = window.supabase.createClient(
+      SUPABASE_CONFIG.projectUrl,
+      SUPABASE_CONFIG.publishableKey
+    );
+
+    const FIXED_POLICY = 'تنبيه: عند شراء الحساب يتم تسليمه فوراً ولا يمكن استرجاعه أو استبداله، وإذا حدثت فيه أي مشكلة بعد التسليم فليست مسؤوليتنا.';
+
+    let authMode = 'login';
+    let user = null;
+    let settings = { reward_per_key: 100, workink_url: 'https://work.ink/' };
+    let busyPurchase = false;
+
+    const hasArabic = (v) => /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(v);
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+    }
+
+    function setNotice(id, text, type = '') {
+      const el = document.getElementById(id);
+      el.textContent = text;
+      el.className = 'notice ' + type;
+    }
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      document.getElementById('btnTabLogin').classList.toggle('active', mode === 'login');
+      document.getElementById('btnTabReg').classList.toggle('active', mode === 'register');
+      document.getElementById('confirmField').classList.toggle('hidden', mode === 'login');
+      document.getElementById('authSubmit').textContent = mode === 'login' ? 'دخول' : 'إنشاء الحساب';
+      setNotice('authNotice', '');
+    }
+
+    async function sha256(str) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+      return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function handleAuth() {
+      const username = document.getElementById('authUsername').value.trim();
+      const password = document.getElementById('authPassword').value;
+      const password2 = document.getElementById('authPassword2').value;
+
+      if (!username || !password) return setNotice('authNotice', 'يرجى تعبئة اسم الحساب وكلمة المرور.', 'err');
+      if (hasArabic(password)) return setNotice('authNotice', 'كلمة المرور يجب ألا تحتوي على أحرف عربية.', 'err');
+      if (password.length < 4) return setNotice('authNotice', 'كلمة المرور يجب أن تكون 4 أحرف على الأقل.', 'err');
+
+      const passHash = await sha256(password);
+      const btn = document.getElementById('authSubmit');
+      btn.disabled = true;
+
+      try {
+        if (authMode === 'register') {
+          if (password !== password2) {
+            return setNotice('authNotice', 'تأكيد كلمة المرور غير مطابق.', 'err');
+          }
+          const { data: dup } = await sb.from('users').select('id').eq('username', username).maybeSingle();
+          if (dup) {
+            return setNotice('authNotice', 'هذا الاسم مستخدم مسبقاً، اختر اسماً آخر.', 'err');
+          }
+          const { data, error } = await sb
+            .from('users')
+            .insert({ username, password_hash: passHash, tokens: 0 })
+            .select()
+            .single();
+          if (error) return setNotice('authNotice', 'تعذر إنشاء الحساب: ' + error.message, 'err');
+          user = data;
+        } else {
+          const { data, error } = await sb
+            .from('users')
+            .select('*')
+            .eq('username', username)
+            .eq('password_hash', passHash)
+            .maybeSingle();
+          if (error || !data) {
+            return setNotice('authNotice', 'اسم الحساب أو كلمة المرور غير صحيحة.', 'err');
+          }
+          user = data;
+        }
+
+        localStorage.setItem('cybershield_uid', user.id);
+        await bootApp();
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function bootApp() {
+      document.getElementById('authView').classList.add('hidden');
+      document.getElementById('appView').classList.remove('hidden');
+      await syncHeader();
+      await loadStore();
+    }
+
+    async function syncHeader() {
+      const { data: freshUser } = await sb.from('users').select('*').eq('id', user.id).single();
+      if (freshUser) user = freshUser;
+
+      document.getElementById('displayUsername').textContent = user.username;
+      document.getElementById('displayTokens').textContent = user.tokens;
+
+      const { data: s } = await sb.from('settings').select('*').eq('id', 1).maybeSingle();
+      if (s) {
+        settings = s;
+        document.getElementById('workinkBtn').textContent = `احصل على ${s.reward_per_key} توكن`;
+        document.getElementById('keyHint').textContent = `كل مفتاح غير مستخدم من work.ink يمنحك ${s.reward_per_key} توكن`;
+      }
+    }
+
+    function openWorkInk() {
+      if (!settings.workink_url) return showToast('رابط work.ink غير مضبوط بعد.');
+      window.open(settings.workink_url, '_blank', 'noopener,noreferrer');
+    }
+
+    async function redeemKey() {
+      const key = document.getElementById('keyInput').value.trim();
+      if (!key) return setNotice('keyNotice', 'أدخل مفتاح work.ink أولاً.', 'err');
+
+      const btn = document.getElementById('redeemBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch(SUPABASE_CONFIG.verifyWorkinkUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': SUPABASE_CONFIG.publishableKey,
+            'Authorization': `Bearer ${SUPABASE_CONFIG.publishableKey}`
+          },
+          body: JSON.stringify({ token: key, user_id: user.id })
+        });
+
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) {
+          return setNotice('keyNotice', data?.msg || 'المفتاح غير صالح أو مستخدم مسبقاً.', 'err');
+        }
+
+        document.getElementById('keyInput').value = '';
+        setNotice('keyNotice', `تم التحقق بنجاح! أُضيف ${data.reward} توكن إلى رصيدك.`, 'ok');
+        showToast(`+${data.reward} توكن`);
+        await syncHeader();
+      } catch {
+        setNotice('keyNotice', 'تعذر الاتصال بخادم التحقق الآن.', 'err');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function loadStore() {
+      const { data: products, error } = await sb.from('products').select('*').order('created_at', { ascending: true });
+      const grid = document.getElementById('productsGrid');
+      if (error) {
+        grid.innerHTML = `<div class="empty-state">تعذر تحميل المتجر: ${escapeHtml(error.message)}</div>`;
+        return;
+      }
+      if (!products || products.length === 0) {
+        grid.innerHTML = `<div class="empty-state">لا توجد منتجات مضافة حالياً.</div>`;
+        return;
+      }
+
+      const { data: stockRows } = await sb.from('stock_accounts').select('product_id').eq('is_sold', false);
+      const counts = {};
+      for (const r of (stockRows || [])) {
+        counts[r.product_id] = (counts[r.product_id] || 0) + 1;
+      }
+
+      grid.innerHTML = products.map(p => {
+        const left = counts[p.id] || 0;
+        const badgeClass = left === 0 ? 'empty' : left <= 2 ? 'low' : '';
+        const stockText = left === 0 ? 'نفد المخزون' : `المتبقي: ${left}`;
+        const desc = p.description ? `${p.description} — ${FIXED_POLICY}` : FIXED_POLICY;
+
+        return `
+          <article class="prod-card">
+            <div>
+              <div class="prod-top">
+                <h3 class="prod-title">${escapeHtml(p.name)}</h3>
+                <span class="stock-pill ${badgeClass}">${stockText}</span>
+              </div>
+              <div class="policy-box" style="margin-top:14px">${escapeHtml(desc)}</div>
+            </div>
+            <div class="prod-footer">
+              <div class="price">${p.price} <small>توكن</small></div>
+              <button class="btn" ${left === 0 ? 'disabled' : ''} onclick="buyProduct('${p.id}')">
+                ${left === 0 ? 'غير متوفر' : 'شراء الحساب'}
+              </button>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    async function buyProduct(productId) {
+      if (busyPurchase) return;
+      busyPurchase = true;
+      try {
+        const { data, error } = await sb.rpc('purchase_account', {
+          p_user_id: user.id,
+          p_product_id: productId
+        });
+
+        if (error) {
+          showToast('خطأ في عملية الشراء: ' + error.message);
+          return;
+        }
+        if (!data || !data.ok) {
+          showToast(data?.msg || 'تعذر إتمام الشراء.');
+          return;
+        }
+
+        showToast('تم الشراء بنجاح! الحساب أصبح في تبويب حساباتي.');
+        await syncHeader();
+        await loadStore();
+      } finally {
+        busyPurchase = false;
+      }
+    }
+
+    async function loadMyAccounts() {
+      const wrap = document.getElementById('myAccountsList');
+      const { data, error } = await sb
+        .from('stock_accounts')
+        .select('id, credentials, sold_at, products(name)')
+        .eq('buyer_id', user.id)
+        .order('sold_at', { ascending: false });
+
+      if (error) {
+        wrap.innerHTML = `<div class="empty-state">تعذر جلب حساباتك: ${escapeHtml(error.message)}</div>`;
+        return;
+      }
+      if (!data || data.length === 0) {
+        wrap.innerHTML = `<div class="empty-state">لم تقم بشراء أي حسابات بعد.</div>`;
+        return;
+      }
+
+      wrap.innerHTML = data.map(row => {
+        const dateStr = row.sold_at ? new Date(row.sold_at).toLocaleString('ar-SA') : '';
+        return `
+          <div class="acc-card">
+            <div>
+              <div style="font-weight:800; font-size:16px">${escapeHtml(row.products?.name || 'حساب')}</div>
+              <div style="font-size:12px; color:var(--muted)">${dateStr}</div>
+              <div class="acc-cred">${escapeHtml(row.credentials)}</div>
+            </div>
+            <button class="btn btn-ghost" onclick="copyText('${escapeJs(row.credentials)}')">نسخ الحساب</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function copyText(text) {
+      navigator.clipboard.writeText(text);
+      showToast('تم نسخ بيانات الحساب.');
+    }
+
+    function switchTab(tab) {
+      const isStore = tab === 'store';
+      document.getElementById('storeSection').classList.toggle('hidden', !isStore);
+      document.getElementById('accountsSection').classList.toggle('hidden', isStore);
+      document.getElementById('navStore').classList.toggle('active', isStore);
+      document.getElementById('navAccounts').classList.toggle('active', !isStore);
+      if (isStore) loadStore(); else loadMyAccounts();
+    }
+
+    function logout() {
+      localStorage.removeItem('cybershield_uid');
+      location.reload();
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+    function escapeJs(s) {
+      return String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+
+    (async () => {
+      const saved = localStorage.getItem('cybershield_uid');
+      if (!saved) return;
+      const { data } = await sb.from('users').select('*').eq('id', saved).maybeSingle();
+      if (data) {
+        user = data;
+        await bootApp();
+      }
+    })();
+  </script>
+</body>
+</html>
